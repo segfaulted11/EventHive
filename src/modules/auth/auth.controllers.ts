@@ -17,6 +17,24 @@ const registerUser = async(req: Request, res: Response) => {
     });
   }
 }
+const loginUser = async(req: Request, res: Response) => {
+  try {
+    const reqBody = req.body;
+    const result =await authUsersServices.logInUserIntoDb(reqBody);
+    const {id,name,email,role} = result;
+    res.status(200).json({
+      success: true,
+      message: "User Login Successful!",
+      data : {id : id, name : name, email : email, role : role},
+    });
+  } catch (error : any) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+}
 export const usersAuthControllers = {
-registerUser
+registerUser,
+loginUser
 }
