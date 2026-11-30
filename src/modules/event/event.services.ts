@@ -13,7 +13,6 @@ const insertEventIntoDb = async (payLoad: any) => {
 
   return result;
 };
-
 const getEventsFromDb = async () => {
   const result = await pool.query(
     `
