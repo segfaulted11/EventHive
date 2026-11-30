@@ -27,5 +27,4 @@ app.use("/api/v1/events",eventRouter);
 app.use("/api/v1/bookings",bookingRouter);
 
 
-
 export default app;
