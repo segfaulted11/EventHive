@@ -27,7 +27,7 @@ const createBooking = async (req: Request, res: Response) => {
 const getUserBookings = async (req: Request, res: Response) => {
   try {
     const attendeeId = Number(req.query.attendee_id);
-
+// const userId = req.user?.id
     if (!Number.isInteger(attendeeId) || attendeeId <= 0) {
       return res.status(400).json({
         success: false,

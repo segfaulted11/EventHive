@@ -1,9 +1,18 @@
 import { Request, Response } from "express";
 import { eventServices } from "./event.services";
+
 const createEvent = async (req: Request, res: Response) => {
   try {
     const reqBody = req.body;
-    const result = await eventServices.insertEventIntoDb(reqBody);
+
+    // Get organizer ID from the authenticated user's JWT
+    const organizerId = req.user!.id;
+
+    const result = await eventServices.insertEventIntoDb(
+      reqBody,
+      organizerId
+    );
+
     res.status(201).json({
       success: true,
       message: "Event created Successfully!",
@@ -16,6 +25,7 @@ const createEvent = async (req: Request, res: Response) => {
     });
   }
 };
+
 const getEvents = async (req: Request, res: Response) => {
   try {
     const result = await eventServices.getEventsFromDb();

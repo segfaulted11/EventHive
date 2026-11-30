@@ -1,18 +1,41 @@
 import { pool } from "../../db";
 
-const insertEventIntoDb = async (payLoad: any) => {
+const insertEventIntoDb = async (payLoad: any, organizerId: number) => {
   const { title, description, category, date, location, total_seats, price } =
     payLoad;
 
   const result = await pool.query(
     `
-      INSERT INTO events (title,description,category,date,location,total_seats,   available_seats,price) VALUES($1,$2,$3,$4,$5,$6,$6,$7) RETURNING *
-      `,
-    [title, description, category, date, location, total_seats, price],
+      INSERT INTO events
+      (
+        title,
+        description,
+        category,
+        date,
+        location,
+        total_seats,
+        available_seats,
+        price,
+        organizer_id
+      )
+      VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8)
+      RETURNING *
+    `,
+    [
+      title,
+      description,
+      category,
+      date,
+      location,
+      total_seats,
+      price,
+      organizerId,
+    ],
   );
 
   return result;
 };
+
 const getEventsFromDb = async () => {
   const result = await pool.query(
     `

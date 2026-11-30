@@ -30,7 +30,6 @@ const logInUserIntoDb = async (payLoad: {
       `,
     [email],
   );
-  console.log(doesUserExist.rows[0])
   if (doesUserExist.rowCount === 0) {
     throw new Error("User doesnt exist");
   }
@@ -42,21 +41,21 @@ const logInUserIntoDb = async (payLoad: {
   }
 
   //now, implementing the token(JWT) ->
-  const {id, role} = doesUserExist.rows[0];
+  const { id, role } = doesUserExist.rows[0];
   const jwtPayLoad = {
-    id : id,
-    role : role
-  }
-const accessToken = jwt.sign(
-  jwtPayLoad,
-  config.jwt_secret_token,
-  {"expiresIn":"1d"}
-)
-const user = doesUserExist.rows[0];
-for (const key of ['created_at', 'updated_at', 'password']) {
-  delete user[key];
-}
-    return {token : accessToken,user};
+    id: id,
+    role: role,
+  };
+  const accessToken = jwt.sign(jwtPayLoad, config.jwt_secret_token, {
+    expiresIn: "1d",
+  });
+  const {
+    password: hashedPasswordFromDb,
+    created_at,
+    updated_at,
+    ...user
+  } = doesUserExist.rows[0];
+  return { token: accessToken, user };
 };
 
 export const authUsersServices = {
