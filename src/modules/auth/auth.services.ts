@@ -1,5 +1,7 @@
 import bcrypt from "bcryptjs";
 import { pool } from "../../db";
+import jwt from "jsonwebtoken";
+import config from "../../config";
 
 const insertUserIntoDb = async (payLoad: any) => {
   const { name, email, password } = payLoad;
@@ -15,7 +17,10 @@ const insertUserIntoDb = async (payLoad: any) => {
   delete result.rows[0].password;
   return result;
 };
-const logInUserIntoDb = async (payLoad: any) => {
+const logInUserIntoDb = async (payLoad: {
+  email: string;
+  password: string;
+}) => {
   const { email, password } = payLoad;
 
   //check if user exists in database ->
@@ -25,6 +30,7 @@ const logInUserIntoDb = async (payLoad: any) => {
       `,
     [email],
   );
+  console.log(doesUserExist.rows[0])
   if (doesUserExist.rowCount === 0) {
     throw new Error("User doesnt exist");
   }
@@ -35,7 +41,22 @@ const logInUserIntoDb = async (payLoad: any) => {
     throw new Error("password is wrong!");
   }
 
-    return doesUserExist.rows[0];
+  //now, implementing the token(JWT) ->
+  const {id, role} = doesUserExist.rows[0];
+  const jwtPayLoad = {
+    id : id,
+    role : role
+  }
+const accessToken = jwt.sign(
+  jwtPayLoad,
+  config.jwt_secret_token,
+  {"expiresIn":"1d"}
+)
+const user = doesUserExist.rows[0];
+for (const key of ['created_at', 'updated_at', 'password']) {
+  delete user[key];
+}
+    return {token : accessToken,user};
 };
 
 export const authUsersServices = {
