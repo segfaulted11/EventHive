@@ -1,5 +1,6 @@
 import express, { Application } from "express";
 import { usersAuthRouter } from "./modules/auth/auth.routes";
+import { eventRouter } from "./modules/event/event.routes";
 const app : Application= express();
 
 // Middleware
@@ -15,6 +16,10 @@ res.status(200).json({
 });
 //users endpoint->
 app.use("/api/v1/auth",usersAuthRouter);
+
+//users endpoint->
+app.use("/api/v1/events",eventRouter);
+
 
 
 export default app;
