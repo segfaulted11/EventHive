@@ -25,7 +25,6 @@ const createEvent = async (req: Request, res: Response) => {
     });
   }
 };
-
 const getEvents = async (req: Request, res: Response) => {
   try {
     const result = await eventServices.getEventsFromDb();

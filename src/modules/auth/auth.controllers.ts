@@ -1,7 +1,7 @@
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { authUsersServices } from "./auth.services";
 
-const registerUser = async(req: Request, res: Response) => {
+const registerUser = async(req: Request, res: Response, next : NextFunction) => {
   try {
     const reqBody = req.body;
     const result =await authUsersServices.insertUserIntoDb(reqBody);
@@ -10,28 +10,21 @@ const registerUser = async(req: Request, res: Response) => {
       message: "User Registered Successfully!",
       data : result
     });
-  } catch (error : any) {
-    res.status(500).json({
-      success: false,
-      message: "User registration unsuccessful!",
-    });
+  } catch (error) {
+next(error)
   }
 }
-const loginUser = async(req: Request, res: Response) => {
+const loginUser = async(req: Request, res: Response,next : NextFunction) => {
   try {
     const reqBody = req.body;
     const result =await authUsersServices.logInUserIntoDb(reqBody);
-    // const {id,name,email,role} = result;
     res.status(200).json({
       success: true,
       message: "User Login Successful!",
       data : result
     });
-  } catch (error : any) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+  } catch (error) {
+    next(error);
   }
 }
 export const usersAuthControllers = {
