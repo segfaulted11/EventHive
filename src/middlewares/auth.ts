@@ -1,33 +1,47 @@
-import { NextFunction, Request, Response } from "express";
+
+import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import config from "../config";
-type JwtPayload = {
-  id: number;
-  role: "attendee" | "organizer";
-};
+import AppError from "../errors/AppError";
 
-const authMiddleware = (req: Request, res: Response, next: NextFunction) => {
+const authMiddleware = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
   try {
     const authHeader = req.headers.authorization;
 
-    const token = authHeader?.split(" ")[1];
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      throw new AppError(401, "Unauthorized! Please login first.");
+    }
+
+    const token = authHeader.split(" ")[1];
 
     if (!token) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthorized! No token provided.",
-      });
+      throw new AppError(401, "Invalid authorization token");
     }
-    const decoded = jwt.verify(token, config.jwt_secret_token) as JwtPayload;
 
-    req.user = decoded;
+    const decoded = jwt.verify(token, config.jwt_secret_token);
+
+    req.user = decoded as {
+      id: number;
+      role: "attendee" | "organizer";
+    };
 
     next();
+
   } catch (error) {
-    return res.status(401).json({
-      success: false,
-      message: "Invalid or expired token!",
-    });
+    if (error instanceof AppError) {
+      return next(error);
+    }
+
+    if (error instanceof jwt.JsonWebTokenError) {
+      return next(new AppError(401, "Invalid or expired token"));
+    }
+
+    return next(error);
   }
 };
+
 export default authMiddleware;
