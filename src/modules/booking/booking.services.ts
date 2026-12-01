@@ -1,36 +1,31 @@
 import { pool } from "../../db";
+import AppError from "../../errors/AppError";
+
 
 const insertBookingIntoDb = async (
   eventId: number,
   attendeeId: number,
-  ticketsBooked: number,
+  ticketsBooked: number
 ) => {
+  // 1. Validate input
+  if (!Number.isInteger(eventId) || eventId <= 0) {
+    throw new AppError(400, "Invalid event ID");
+  }
 
-    if (!Number.isInteger(eventId) || eventId <= 0) {
-  throw Object.assign(new Error("Invalid event ID"), {
-    statusCode: 400,
-  });
-}
+  if (!Number.isInteger(attendeeId) || attendeeId <= 0) {
+    throw new AppError(400, "Invalid attendee ID");
+  }
 
-if (!Number.isInteger(attendeeId) || attendeeId <= 0) {
-  throw Object.assign(new Error("Invalid attendee ID"), {
-    statusCode: 400,
-  });
-}
-
-if (!Number.isInteger(ticketsBooked) || ticketsBooked <= 0) {
-  throw Object.assign(
-    new Error("Tickets booked must be a positive integer"),
-    { statusCode: 400 }
-  );
-}
+  if (!Number.isInteger(ticketsBooked) || ticketsBooked <= 0) {
+    throw new AppError(400, "Tickets booked must be a positive integer");
+  }
 
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-    // 1. Find event and lock its row
+    // 2. Find event and lock its row
     const eventResult = await client.query(
       `SELECT id, organizer_id, date, available_seats, price
        FROM events
@@ -40,47 +35,36 @@ if (!Number.isInteger(ticketsBooked) || ticketsBooked <= 0) {
     );
 
     if (eventResult.rows.length === 0) {
-      throw Object.assign(new Error("Event not found"), {
-        statusCode: 404,
-      });
+      throw new AppError(404, "Event not found");
     }
 
     const event = eventResult.rows[0];
 
-    // 2. Prevent organizer from booking own event
+    // 3. Prevent organizer from booking own event
     if (Number(event.organizer_id) === attendeeId) {
-      throw Object.assign(
-        new Error("Organizers cannot book their own events"),
-        { statusCode: 403 }
-      );
+      throw new AppError(403, "Organizers cannot book their own events");
     }
 
-    // 3. Check whether event has already passed
+    // 4. Check whether event has already passed
     if (new Date(event.date).getTime() <= Date.now()) {
-      throw Object.assign(
-        new Error("This event has already passed"),
-        { statusCode: 400 }
-      );
+      throw new AppError(400, "This event has already passed");
     }
 
-    // 4. Check available seats
+    // 5. Check available seats
     if (event.available_seats < ticketsBooked) {
-      throw Object.assign(
-        new Error("Sold out / Insufficient seats"),
-        { statusCode: 400 }
-      );
+      throw new AppError(400, "Sold out / Insufficient seats");
     }
 
-    // 5. Calculate total price and insert booking
+    // 6. Calculate total price and insert booking
     const bookingResult = await client.query(
       `INSERT INTO bookings
         (event_id, attendee_id, tickets_booked, total_price, status)
-       VALUES ($1, $2,  $3::INTEGER, ($4::numeric * $3)::numeric(10,2), 'confirmed')
+       VALUES ($1, $2, $3::INTEGER, ($4::numeric * $3)::numeric(10,2), 'confirmed')
        RETURNING *`,
       [eventId, attendeeId, ticketsBooked, event.price]
     );
 
-    // 6. Decrease available seats
+    // 7. Decrease available seats
     await client.query(
       `UPDATE events
        SET available_seats = available_seats - $1,
@@ -101,7 +85,6 @@ if (!Number.isInteger(ticketsBooked) || ticketsBooked <= 0) {
     client.release();
   }
 };
-
 const getUserBookingsFromDb = async (attendeeId: number) => {
   const result = await pool.query(
     `SELECT
@@ -134,10 +117,13 @@ const cancelBookingInDb = async (
   bookingId: number,
   attendeeId: number
 ) => {
+  // 1. Validate IDs
   if (!Number.isInteger(bookingId) || bookingId <= 0) {
-    throw Object.assign(new Error("Invalid booking ID"), {
-      statusCode: 400,
-    });
+    throw new AppError(400, "Invalid booking ID");
+  }
+
+  if (!Number.isInteger(attendeeId) || attendeeId <= 0) {
+    throw new AppError(400, "Invalid attendee ID");
   }
 
   const client = await pool.connect();
@@ -145,7 +131,7 @@ const cancelBookingInDb = async (
   try {
     await client.query("BEGIN");
 
-    // 1. Find booking and its associated event
+    // 2. Find booking and its associated event
     const bookingResult = await client.query(
       `SELECT
           b.id,
@@ -164,44 +150,33 @@ const cancelBookingInDb = async (
     );
 
     if (bookingResult.rows.length === 0) {
-      throw Object.assign(new Error("Booking not found"), {
-        statusCode: 404,
-      });
+      throw new AppError(404, "Booking not found");
     }
 
     const booking = bookingResult.rows[0];
 
-    // 2. Check booking ownership
+    // 3. Check booking ownership
     if (Number(booking.attendee_id) !== attendeeId) {
-      throw Object.assign(
-        new Error("You are not authorized to cancel this booking"),
-        { statusCode: 403 }
+      throw new AppError(
+        403,
+        "You are not authorized to cancel this booking"
       );
     }
 
-    // validation for attendeeId too, just like validatopn for bookingId
-if (!Number.isInteger(attendeeId) || attendeeId <= 0) {
-  throw Object.assign(new Error("Invalid attendee ID"), {
-    statusCode: 400,
-  });
-}
-    // 3. Check whether booking is already cancelled
+    // 4. Check whether booking is already cancelled
     if (booking.status === "cancelled") {
-      throw Object.assign(
-        new Error("Booking is already cancelled"),
-        { statusCode: 409 }
-      );
+      throw new AppError(409, "Booking is already cancelled");
     }
 
-    // 4. Check whether event has already started
+    // 5. Check whether event has already started
     if (new Date(booking.event_date).getTime() <= Date.now()) {
-      throw Object.assign(
-        new Error("Cannot cancel booking after the event has started"),
-        { statusCode: 400 }
+      throw new AppError(
+        400,
+        "Cannot cancel booking after the event has started"
       );
     }
 
-    // 5. Update booking status
+    // 6. Update booking status
     const updatedBooking = await client.query(
       `UPDATE bookings
        SET status = 'cancelled',
@@ -211,7 +186,7 @@ if (!Number.isInteger(attendeeId) || attendeeId <= 0) {
       [bookingId]
     );
 
-    // 6. Restore available seats
+    // 7. Restore available seats
     await client.query(
       `UPDATE events
        SET available_seats = available_seats + $1,
@@ -232,6 +207,7 @@ if (!Number.isInteger(attendeeId) || attendeeId <= 0) {
     client.release();
   }
 };
+
 export const bookingServices ={
     insertBookingIntoDb,
     getUserBookingsFromDb,
