@@ -68,49 +68,54 @@ const updateEvent = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const reqBody = req.body;
-    const result = await eventServices.updateEventFromDb(reqBody, id as string);
-    // console.log(result.rows[0])
-    //before updating, check if the user exists in the first place
+    const organizerId = req.user!.id;
+
+    const result = await eventServices.updateEventFromDb(
+      reqBody,
+      id as string,
+      organizerId
+    );
+
     if (result.rowCount === 0) {
-      res.status(404).json({
+      return res.status(404).json({
         success: false,
         message: "Event NOT FOUND!",
       });
     }
-    res.status(200).json({
+
+    return res.status(200).json({
       success: true,
       message: "Event updated Successfully!",
       data: result.rows[0],
     });
+
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(error.statusCode || 500).json({
       success: false,
-      message: error.message,
+      message: error.message || "Something went wrong!",
     });
   }
 };
 const deleteEvent = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const result = await eventServices.deleteEventFromDb(id as string);
-    // console.log(result.rows[0]);
+    const organizerId = req.user!.id;
 
-    //before deleting check if the event exists
-    if (result.rowCount === 0) {
-      res.status(404).json({
-        success: false,
-        message: "Event NOT FOUND!",
-      });
-    }
-    res.status(200).json({
+    const result = await eventServices.deleteEventFromDb(
+      id as string,
+      organizerId
+    );
+
+    return res.status(200).json({
       success: true,
       message: "Event DELETED SUCCESSFULLY!",
       data: null,
     });
+
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(error.statusCode || 500).json({
       success: false,
-      message: error.message,
+      message: error.message || "Something went wrong!",
     });
   }
 };

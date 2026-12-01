@@ -14,8 +14,8 @@ const insertUserIntoDb = async (payLoad: any) => {
       `,
     [name, email, userRole, hashedPass],
   );
-  delete result.rows[0].password;
-  return result;
+  const {password:pass,...user}= result.rows[0];
+  return user;
 };
 const logInUserIntoDb = async (payLoad: {
   email: string;

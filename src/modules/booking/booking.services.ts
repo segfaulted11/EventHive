@@ -3,7 +3,7 @@ import { pool } from "../../db";
 const insertBookingIntoDb = async (
   eventId: number,
   attendeeId: number,
-  ticketsBooked: number
+  ticketsBooked: number,
 ) => {
 
     if (!Number.isInteger(eventId) || eventId <= 0) {
@@ -101,6 +101,7 @@ if (!Number.isInteger(ticketsBooked) || ticketsBooked <= 0) {
     client.release();
   }
 };
+
 const getUserBookingsFromDb = async (attendeeId: number) => {
   const result = await pool.query(
     `SELECT
@@ -178,6 +179,12 @@ const cancelBookingInDb = async (
       );
     }
 
+    // validation for attendeeId too, just like validatopn for bookingId
+if (!Number.isInteger(attendeeId) || attendeeId <= 0) {
+  throw Object.assign(new Error("Invalid attendee ID"), {
+    statusCode: 400,
+  });
+}
     // 3. Check whether booking is already cancelled
     if (booking.status === "cancelled") {
       throw Object.assign(

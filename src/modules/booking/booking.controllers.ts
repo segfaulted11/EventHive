@@ -3,12 +3,15 @@ import { bookingServices } from "./booking.services";
 
 const createBooking = async (req: Request, res: Response) => {
   try {
-    const { event_id, tickets_booked, attendee_id } = req.body;
+    const { event_id, tickets_booked } = req.body;
+
+    // Get attendee ID from the verified JWT
+    const attendeeId = req.user!.id;
 
     const result = await bookingServices.insertBookingIntoDb(
       Number(event_id),
-      Number(attendee_id),
-      Number(tickets_booked)
+      attendeeId,
+      Number(tickets_booked),
     );
 
     res.status(201).json({
@@ -16,7 +19,6 @@ const createBooking = async (req: Request, res: Response) => {
       message: "Tickets booked successfully!",
       data: result,
     });
-
   } catch (error: any) {
     res.status(error.statusCode || 500).json({
       success: false,
@@ -24,10 +26,11 @@ const createBooking = async (req: Request, res: Response) => {
     });
   }
 };
+
 const getUserBookings = async (req: Request, res: Response) => {
   try {
-    const attendeeId = Number(req.query.attendee_id);
-// const userId = req.user?.id
+    const attendeeId = Number(req.user!.id);
+    // const userId = req.user?.id
     if (!Number.isInteger(attendeeId) || attendeeId <= 0) {
       return res.status(400).json({
         success: false,
@@ -35,16 +38,13 @@ const getUserBookings = async (req: Request, res: Response) => {
       });
     }
 
-    const result = await bookingServices.getUserBookingsFromDb(
-      attendeeId
-    );
+    const result = await bookingServices.getUserBookingsFromDb(attendeeId);
 
     res.status(200).json({
       success: true,
       message: "Bookings retrieved successfully",
       data: result,
     });
-
   } catch (error: any) {
     res.status(500).json({
       success: false,
@@ -55,7 +55,7 @@ const getUserBookings = async (req: Request, res: Response) => {
 const cancelBooking = async (req: Request, res: Response) => {
   try {
     const bookingId = Number(req.params.id);
-    const attendeeId = Number(req.query.attendee_id);
+    const attendeeId = req.user!.id;
 
     if (!Number.isInteger(attendeeId) || attendeeId <= 0) {
       return res.status(400).json({
@@ -66,7 +66,7 @@ const cancelBooking = async (req: Request, res: Response) => {
 
     const result = await bookingServices.cancelBookingInDb(
       bookingId,
-      attendeeId
+      attendeeId,
     );
 
     res.status(200).json({
@@ -74,7 +74,6 @@ const cancelBooking = async (req: Request, res: Response) => {
       message: "Booking cancelled successfully",
       data: result,
     });
-
   } catch (error: any) {
     res.status(error.statusCode || 500).json({
       success: false,
@@ -85,5 +84,5 @@ const cancelBooking = async (req: Request, res: Response) => {
 export const bookingControllers = {
   createBooking,
   getUserBookings,
-  cancelBooking
+  cancelBooking,
 };
