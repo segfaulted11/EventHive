@@ -1,7 +1,7 @@
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { eventServices } from "./event.services";
 
-const createEvent = async (req: Request, res: Response) => {
+const createEvent = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const reqBody = req.body;
 
@@ -18,14 +18,11 @@ const createEvent = async (req: Request, res: Response) => {
       message: "Event created Successfully!",
       data: result.rows[0],
     });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+  } catch (error) {
+    next(error);
   }
 };
-const getEvents = async (req: Request, res: Response) => {
+const getEvents = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await eventServices.getEventsFromDb();
     res.status(200).json({
@@ -33,14 +30,11 @@ const getEvents = async (req: Request, res: Response) => {
       message: "Events retrieved Successfully!",
       data: result.rows,
     });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+  } catch (error) {
+    next(error);
   }
 };
-const getEvent = async (req: Request, res: Response) => {
+const getEvent = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
     const result = await eventServices.getEventFromDb(id as string);
@@ -56,14 +50,11 @@ const getEvent = async (req: Request, res: Response) => {
       message: "Event retrieved Successfully!",
       data: result.rows,
     });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+  }catch (error) {
+    next(error);
   }
 };
-const updateEvent = async (req: Request, res: Response) => {
+const updateEvent = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
     const reqBody = req.body;
@@ -88,14 +79,11 @@ const updateEvent = async (req: Request, res: Response) => {
       data: result.rows[0],
     });
 
-  } catch (error: any) {
-    return res.status(error.statusCode || 500).json({
-      success: false,
-      message: error.message || "Something went wrong!",
-    });
+  } catch (error) {
+    next(error);
   }
 };
-const deleteEvent = async (req: Request, res: Response) => {
+const deleteEvent = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
     const organizerId = req.user!.id;
@@ -111,11 +99,8 @@ const deleteEvent = async (req: Request, res: Response) => {
       data: null,
     });
 
-  } catch (error: any) {
-    return res.status(error.statusCode || 500).json({
-      success: false,
-      message: error.message || "Something went wrong!",
-    });
+  } catch (error) {
+    next(error);
   }
 };
 export const eventControllers = {

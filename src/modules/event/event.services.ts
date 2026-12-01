@@ -1,12 +1,73 @@
 import { pool } from "../../db";
+import AppError from "../../errors/AppError";
+const validateEventId = (id: string) => {
+  if (!/^[1-9]\d*$/.test(id)) {
+    throw new AppError(400, "Invalid event ID");
+  }
+};
 
 const insertEventIntoDb = async (payLoad: any, organizerId: number) => {
-  const { title, description, category, date, location, total_seats, price } =
-    payLoad;
+  const {
+    title,
+    description,
+    category,
+    date,
+    location,
+    total_seats,
+    price,
+  } = payLoad ?? {};
+
+  const errors = [];
+
+  if (typeof title !== "string" || !title.trim()) {
+    errors.push({
+      field: "title",
+      message: "Title is required",
+    });
+  }
+
+  if (!date || Number.isNaN(Date.parse(date))) {
+    errors.push({
+      field: "date",
+      message: "A valid date is required",
+    });
+  }
+
+  const seats = Number(total_seats);
+
+  if (
+    total_seats === undefined ||
+    total_seats === null ||
+    !Number.isInteger(seats) ||
+    seats <= 0
+  ) {
+    errors.push({
+      field: "total_seats",
+      message: "Must be a positive integer",
+    });
+  }
+
+  const eventPrice = Number(price);
+
+  if (
+    price === undefined ||
+    price === null ||
+    price === "" ||
+    !Number.isFinite(eventPrice) ||
+    eventPrice < 0
+  ) {
+    errors.push({
+      field: "price",
+      message: "Must be a valid non-negative number",
+    });
+  }
+
+  if (errors.length > 0) {
+    throw new AppError(400, "Validation Error", errors);
+  }
 
   const result = await pool.query(
-    `
-      INSERT INTO events
+    `INSERT INTO events
       (
         title,
         description,
@@ -19,23 +80,21 @@ const insertEventIntoDb = async (payLoad: any, organizerId: number) => {
         organizer_id
       )
       VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8)
-      RETURNING *
-    `,
+      RETURNING *`,
     [
-      title,
-      description,
-      category,
+      title.trim(),
+      description ?? null,
+      category ?? null,
       date,
-      location,
-      total_seats,
-      price,
+      location ?? null,
+      seats,
+      eventPrice,
       organizerId,
-    ],
+    ]
   );
 
   return result;
 };
-
 const getEventsFromDb = async () => {
   const result = await pool.query(
     `
@@ -45,26 +104,42 @@ const getEventsFromDb = async () => {
   return result;
 };
 const getEventFromDb = async (id: string) => {
+  validateEventId(id);
+
   const result = await pool.query(
-    `
-    SELECT * FROM events WHERE id=$1
-      `,
-    [id],
+    `SELECT * FROM events WHERE id = $1`,
+    [id]
   );
+
+  if (result.rows.length === 0) {
+    throw new AppError(404, "Event not found");
+  }
+
   return result;
 };
-
 const updateEventFromDb = async (
   payLoad: any,
   id: string,
   organizerId: number
 ) => {
+  validateEventId(id);
+
+  // 1. Reject an empty request body
+  if (
+    !payLoad ||
+    typeof payLoad !== "object" ||
+    Array.isArray(payLoad) ||
+    Object.keys(payLoad).length === 0
+  ) {
+    throw new AppError(400, "Request body cannot be empty");
+  }
+
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-    // 1. Find the event and lock its row
+    // 2. Find event and lock its row
     const eventResult = await client.query(
       `SELECT id, organizer_id, total_seats
        FROM events
@@ -74,33 +149,90 @@ const updateEventFromDb = async (
     );
 
     if (eventResult.rows.length === 0) {
-      throw Object.assign(new Error("Event NOT FOUND!"), {
-        statusCode: 404,
-      });
+      throw new AppError(404, "Event not found");
     }
 
     const event = eventResult.rows[0];
 
-    // 2. Check ownership
+    // 3. Check ownership
     if (Number(event.organizer_id) !== organizerId) {
-      throw Object.assign(
-        new Error("You are not authorized to update this event!"),
-        { statusCode: 403 }
+      throw new AppError(
+        403,
+        "You are not authorized to update this event"
       );
     }
 
-    // 3. Validate new capacity if total_seats is being updated
-    if (payLoad.total_seats !== undefined && payLoad.total_seats !== null) {
+    // 4. Validate supplied fields
+    const errors = [];
+
+    if (
+      payLoad.title !== undefined &&
+      (typeof payLoad.title !== "string" || !payLoad.title.trim())
+    ) {
+      errors.push({
+        field: "title",
+        message: "Title cannot be empty",
+      });
+    }
+
+    if (
+      payLoad.date !== undefined &&
+      (typeof payLoad.date !== "string" ||
+        Number.isNaN(Date.parse(payLoad.date)))
+    ) {
+      errors.push({
+        field: "date",
+        message: "Please provide a valid date",
+      });
+    }
+
+    if (payLoad.total_seats !== undefined &&
+        payLoad.total_seats !== null) {
       const newTotalSeats = Number(payLoad.total_seats);
 
       if (!Number.isInteger(newTotalSeats) || newTotalSeats <= 0) {
-        throw Object.assign(
-          new Error("Total seats must be a positive integer"),
-          { statusCode: 400 }
-        );
+        errors.push({
+          field: "total_seats",
+          message: "Must be a positive integer",
+        });
       }
+    }
 
-      // Count confirmed tickets
+    if (payLoad.price !== undefined && payLoad.price !== null) {
+      const newPrice = Number(payLoad.price);
+
+      if (!Number.isFinite(newPrice) || newPrice < 0) {
+        errors.push({
+          field: "price",
+          message: "Must be a non-negative number",
+        });
+      }
+    }
+
+    for (const field of ["description", "category", "location"]) {
+      if (
+        payLoad[field] !== undefined &&
+        payLoad[field] !== null &&
+        typeof payLoad[field] !== "string"
+      ) {
+        errors.push({
+          field,
+          message: "Must be a string",
+        });
+      }
+    }
+
+    if (errors.length > 0) {
+      throw new AppError(400, "Validation Error", errors);
+    }
+
+    // 5. Check confirmed tickets before reducing capacity
+    if (
+      payLoad.total_seats !== undefined &&
+      payLoad.total_seats !== null
+    ) {
+      const newTotalSeats = Number(payLoad.total_seats);
+
       const bookingResult = await client.query(
         `SELECT COALESCE(SUM(tickets_booked), 0) AS confirmed_tickets
          FROM bookings
@@ -113,18 +245,15 @@ const updateEventFromDb = async (
         bookingResult.rows[0].confirmed_tickets
       );
 
-      // Prevent capacity from going below confirmed tickets
       if (newTotalSeats < confirmedTickets) {
-        throw Object.assign(
-          new Error(
-            `Cannot reduce capacity below ${confirmedTickets} confirmed tickets`
-          ),
-          { statusCode: 400 }
+        throw new AppError(
+          400,
+          `Cannot reduce capacity below ${confirmedTickets} confirmed tickets`
         );
       }
     }
 
-    // 4. Update the event
+    // 6. Update event
     const {
       title,
       description,
@@ -151,7 +280,7 @@ const updateEventFromDb = async (
        WHERE id = $8 AND organizer_id = $9
        RETURNING *`,
       [
-        title ?? null,
+        title?.trim() ?? null,
         description ?? null,
         category ?? null,
         date ?? null,
@@ -176,15 +305,17 @@ const updateEventFromDb = async (
   }
 };
 const deleteEventFromDb = async (
-  id : string,
+  id: string,
   organizerId: number
 ) => {
+  validateEventId(id);
+
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-    // 1. Find the event and lock its row
+    // 1. Find event and lock its row
     const eventResult = await client.query(
       `SELECT id, organizer_id
        FROM events
@@ -194,22 +325,20 @@ const deleteEventFromDb = async (
     );
 
     if (eventResult.rows.length === 0) {
-      throw Object.assign(new Error("Event NOT FOUND!"), {
-        statusCode: 404,
-      });
+      throw new AppError(404, "Event not found");
     }
 
     const event = eventResult.rows[0];
 
-    // 2. Check event ownership
+    // 2. Check ownership
     if (Number(event.organizer_id) !== organizerId) {
-      throw Object.assign(
-        new Error("You are not authorized to delete this event!"),
-        { statusCode: 403 }
+      throw new AppError(
+        403,
+        "You are not authorized to delete this event"
       );
     }
 
-    // 3. Check for confirmed bookings
+    // 3. Check confirmed bookings
     const bookingResult = await client.query(
       `SELECT id
        FROM bookings
@@ -220,13 +349,13 @@ const deleteEventFromDb = async (
     );
 
     if (bookingResult.rows.length > 0) {
-      throw Object.assign(
-        new Error("Cannot delete an event with confirmed bookings!"),
-        { statusCode: 409 }
+      throw new AppError(
+        400,
+        "Cannot delete an event with confirmed bookings"
       );
     }
 
-    // 4. Delete the event
+    // 4. Delete event
     const result = await client.query(
       `DELETE FROM events
        WHERE id = $1 AND organizer_id = $2
@@ -246,6 +375,7 @@ const deleteEventFromDb = async (
     client.release();
   }
 };
+
 export const eventServices = {
   insertEventIntoDb,
   getEventsFromDb,
